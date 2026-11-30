@@ -8,6 +8,42 @@ Learned prediction of the coupled orbit and tumbling motion (6 degrees of freedo
 
 ---
 
+## Latest result: Kalman filter + known physics + learned residual torque
+
+The satellite is subject to disturbances for which the classical model has no formula: internal fuel slosh (a hidden state that is never measured) and asymmetric eddy-current braking. Every method receives the same window of 20 noisy measurements (5 % on position, velocity and angular velocity, 5° on attitude) and then predicts 150 steps on its own.
+
+| Method | What it is |
+|---|---|
+| UKF ideal | Unscented Kalman filter plus rigid-body equations with known inertia and gravity gradient. It is not given the disturbance. |
+| **Two-in-One** | The same UKF provides the start state. Each prediction step is the known rigid-body physics plus a small network that adds only the missing disturbance, as a bounded correction to the angular velocity computed in the body frame. |
+| UKF full physics | Reference: the same filter with the complete equations, including slosh and braking. |
+
+Mean over seeds 0–4, 48 unseen trajectories per seed (range over seeds in parentheses). Lower is better, except in the last row, where 1 is correct.
+
+| Measure | UKF ideal | Two-in-One | UKF full physics |
+|---|---|---|---|
+| Attitude error, steps 1–30 (degrees) | 8.7 | 4.5 | 2.5 |
+| Attitude error, steps 1–75 (degrees) | 27.6 | 10.8 | 5.3 |
+| Attitude error, mean over 150 steps (degrees) | 68.1 (62.6–75.3) | **28.3** (27.0–32.5) | 12.3 (11.1–13.9) |
+| Position error, mean over 150 steps (orbit radius = 1) | 0.108 | 0.100 | 0.088 |
+| Tumbling energy at the end (true value = 1) | 1.67 | 0.90 | 0.99 |
+
+- Two-in-One was better than the ideal UKF on attitude in all five seeds and closes about 71 % of the gap between the ideal filter and the full-physics reference.
+- A filter that knows the disturbance as a formula remains more than twice as accurate.
+- The position error is essentially unchanged. The learned part corrects rotation only.
+- The model still brakes slightly too much over long horizons (final tumbling energy 0.74–0.95 of the true value).
+
+Limitations specific to this result:
+
+- The residual model was trained on 900 simulated flights of the **same satellite** with the same disturbance. It has not been tested on a different object.
+- The disturbances are simulated and deliberately strong.
+- The "ideal" UKF was denied the disturbance on purpose. Operational filters often estimate unknown disturbance torques with simple augmented states, which this comparison does not include.
+- One model size and one training budget. The implementation is not public.
+
+![Two-in-One benchmark, seed 0](two_in_one_benchmark.png)
+
+*Seed 0. Top: attitude and position error over the 150 predicted steps. Bottom left: tumbling energy relative to the start. Figure labels are in German.*
+
 ## Summary
 
 - A geometric wrapper around an ordinary small network reduces the 200-step position error by a factor of about 9 and the attitude error by a factor of about 11 compared with a standard MLP of the same size (mean over 5 random seeds).
@@ -73,6 +109,7 @@ The simulator additionally includes a dipole magnetic field that damps the tumbl
 | Benchmark results and figures | Implementation of the PGA hybrid model |
 | Description of task, models and evaluation | Simulator with gravity-gradient and magnetic-damping torques |
 | `public_demo_top.py`: a small symmetry demo on a free spinning top | Training and evaluation pipeline, including the noise benchmark |
+| | Two-in-One model (filter, physics step and learned residual) |
 
 The demo shows one principle only: a model that works in the body's own frame is exactly equivariant under rotations and shifts of the scene. It is not the benchmark model.
 
@@ -111,6 +148,40 @@ Interested in the full implementation, a joint evaluation on real data, or a res
 Gelernte Vorhersage der gekoppelten Bahn- und Taumelbewegung (6 Freiheitsgrade) eines asymmetrischen starren Satelliten. Verglichen wird ein gewöhnliches neuronales Netz mit Modellen, in die die Geometrie starrer Körper eingebaut ist.
 
 **Stand:** Forschungs-Prototyp auf simulierten Daten. Öffentlich sind Ergebnisse, Diagramme und eine kleine Symmetrie-Demo. Die Implementierung des Benchmarks ist nicht öffentlich.
+
+## Neuestes Ergebnis: Kalman-Filter + bekannte Physik + gelerntes Rest-Störmoment
+
+Der Satellit hat Störungen, für die das klassische Modell keine Formel hat: Treibstoff-Schwappen im Inneren (ein versteckter Zustand, der nie gemessen wird) und eine asymmetrische Wirbelstrom-Bremsung. Alle Verfahren bekommen dasselbe Fenster aus 20 verrauschten Messungen (5 % auf Position, Geschwindigkeit und Drehgeschwindigkeit, 5° auf der Lage) und sagen danach 150 Schritte frei voraus.
+
+| Verfahren | Was es ist |
+|---|---|
+| UKF ideal | Unscented-Kalman-Filter plus Starrkörper-Gleichungen mit bekanntem Trägheitstensor und Gravitationsgradient. Die Störung kennt er nicht. |
+| **Two-in-One** | Derselbe UKF liefert den Startzustand. Jeder Vorhersageschritt ist die bekannte Starrkörper-Physik plus ein kleines Netz, das nur die fehlende Störung ergänzt, als begrenzte Korrektur der Drehgeschwindigkeit aus Sicht des Satelliten. |
+| UKF volle Physik | Maßstab: derselbe Filter mit den vollständigen Gleichungen, einschließlich Schwappen und Bremsung. |
+
+Mittel über die Startwerte 0–4, je 48 ungesehene Flüge (Spanne über die Startwerte in Klammern). Kleiner ist besser, außer in der letzten Zeile; dort ist 1 richtig.
+
+| Kennzahl | UKF ideal | Two-in-One | UKF volle Physik |
+|---|---|---|---|
+| Lagefehler, Schritte 1–30 (Grad) | 8,7 | 4,5 | 2,5 |
+| Lagefehler, Schritte 1–75 (Grad) | 27,6 | 10,8 | 5,3 |
+| Lagefehler, Mittel über 150 Schritte (Grad) | 68,1 (62,6–75,3) | **28,3** (27,0–32,5) | 12,3 (11,1–13,9) |
+| Positionsfehler, Mittel über 150 Schritte (Bahnradius = 1) | 0,108 | 0,100 | 0,088 |
+| Taumel-Energie am Ende (wahrer Wert = 1) | 1,67 | 0,90 | 0,99 |
+
+- Two-in-One war bei der Lage in allen fünf Startwerten besser als der ideale UKF und schließt rund 71 % der Lücke zwischen idealem Filter und dem Maßstab mit voller Physik.
+- Ein Filter, der die Störung als Formel kennt, bleibt mehr als doppelt so genau.
+- Der Positionsfehler ändert sich praktisch nicht. Der gelernte Teil korrigiert nur die Drehung.
+- Auf lange Sicht bremst das Modell noch leicht zu stark (Taumel-Energie am Ende 0,74–0,95 des wahren Werts).
+
+Einschränkungen speziell zu diesem Ergebnis:
+
+- Das Restmodell wurde auf 900 simulierten Flügen **desselben Satelliten** mit derselben Störung trainiert. An einem anderen Objekt ist es nicht getestet.
+- Die Störungen sind simuliert und absichtlich stark.
+- Dem „idealen“ UKF wurde die Störung absichtlich vorenthalten. Operative Filter schätzen unbekannte Störmomente oft mit einfachen Zusatz-Zuständen mit; das enthält dieser Vergleich nicht.
+- Eine Modellgröße und ein Trainingsumfang. Die Implementierung ist nicht öffentlich.
+
+Diagramm: `two_in_one_benchmark.png` (siehe oben).
 
 ## Zusammenfassung
 
@@ -173,6 +244,7 @@ Diagramm: `realitaets_benchmark.png` (siehe oben).
 | Ergebnisse und Diagramme | Implementierung des PGA-Hybrid-Modells |
 | Beschreibung von Aufgabe, Modellen und Auswertung | Simulator mit Gravitationsgradient und Magnetfeld-Dämpfung |
 | `public_demo_top.py`: kleine Symmetrie-Demo an einem freien Kreisel | Trainings- und Auswertungs-Ablauf einschließlich Rausch-Benchmark |
+| | Two-in-One-Modell (Filter, Physik-Schritt und gelerntes Restmodell) |
 
 Die Demo zeigt nur ein Prinzip: Ein Modell, das im Körper-System rechnet, verhält sich bei Drehungen und Verschiebungen der Szene exakt symmetrisch. Sie ist nicht das Benchmark-Modell.
 

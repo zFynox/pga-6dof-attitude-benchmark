@@ -2,13 +2,51 @@
 
 Learned prediction of the coupled orbit and tumbling motion (6 degrees of freedom) of an asymmetric rigid satellite, comparing a standard neural network against models with built-in rigid-body geometry.
 
-**Status:** research prototype on simulated data. Results, figures and a small symmetry demo are public. The benchmark implementation is not (see [What is withheld](#what-is-public-and-what-is-withheld)).
+**Status:** research prototype, mostly on simulated data, with one first test on real NASA attitude data. Results, figures and a small symmetry demo are public. The benchmark implementation is not (see [What is withheld](#what-is-public-and-what-is-withheld)).
 
 [Deutsche Fassung weiter unten](#deutsche-fassung)
 
 ---
 
-## Latest result: Kalman filter + known physics + learned residual torque
+## Latest result: test on real NASA attitude data (MMS, 10 orbit maneuvers)
+
+Data: definitive attitude (DEFATT) of the four spin-stabilised MMS spacecraft from NASA's public MMS Science Data Center, year 2016. After each orbit maneuver the spacecraft ring for hours. Each maneuver is an independent experiment: the four hours after the burn are the test set, and the remaining hours of the same spacecraft are used for training. Every method observes 20 noisy measurements (0.02° attitude, 0.002°/s rate) and then predicts 150 seconds on its own.
+
+| Method | What it is |
+|---|---|
+| UKF ideal | Unscented Kalman filter plus rigid-body equations. |
+| UKF + linear residual model | The same filter plus a fixed 3x3 matrix for the residual rate change, fitted by least squares on the training hours. This is the simple classical way to estimate an unknown disturbance from the same data. |
+| **Two-in-One** | UKF start state, rigid-body physics per step, plus a small network adding a bounded rate correction. |
+
+Attitude error in degrees, mean over the 150 predicted seconds, 64 test segments per maneuver. Lower is better.
+
+| Over 10 maneuvers | UKF ideal | UKF + linear residual model | Two-in-One |
+|---|---|---|---|
+| Mean | 0.278 | 0.315 | 0.283 |
+| Median | 0.271 | 0.208 | **0.128** |
+| Range | 0.158–0.537 | 0.105–1.406 | 0.080–1.676 |
+| Best method in | 1 of 10 | 0 of 10 | 9 of 10 |
+
+- Two-in-One was the best method in 9 of 10 maneuvers (sign test p = 0.021 against either baseline), typically 19–59 % better than the linear residual model.
+- In one maneuver (MMS2, 16 June 2016) it failed badly: 1.68° against 0.19° for the ideal filter. That burn shifted the spin rate by nine times its spread in the training hours, and both data-fitted methods pull the prediction back toward the old value. Because of this single case the ideal filter has the lowest mean error.
+- A learned model is therefore better in the typical case and worse in the worst case. It should not be used without a check that the spacecraft still behaves as it did in the training data.
+
+Limitations specific to this result:
+
+- The reference is NASA's definitive attitude, which is itself the output of a ground Kalman filter. The measurement noise was added artificially.
+- A separate residual model was trained for each maneuver on data from the same spacecraft.
+- The candidate list was extended from 8 to 13 maneuvers after a first pass in which only 5 were usable (p = 0.38 at that point). The selection rule was not changed and the failed case was kept, but extending a sample after seeing interim results weakens the p-value.
+- The ten maneuvers fall on only six days, because the four spacecraft often maneuver together. They are not fully independent.
+- Three candidates were skipped because no clear burn was found in the data near the planned time.
+- Attitude only, one noise level, one random seed.
+
+![MMS multi-maneuver benchmark](mms_multi_manoever_benchmark.png)
+
+*Top left: error per maneuver. Top right: error over time across maneuvers (median, mean, range). Bottom left: improvement of Two-in-One per maneuver. Figure labels are in German.*
+
+Data source: [MMS Science Data Center](https://lasp.colorado.edu/mms/sdc/public/), NASA Magnetospheric Multiscale Mission.
+
+## Simulation result: Kalman filter + known physics + learned residual torque
 
 The satellite is subject to disturbances for which the classical model has no formula: internal fuel slosh (a hidden state that is never measured) and asymmetric eddy-current braking. Every method receives the same window of 20 noisy measurements (5 % on position, velocity and angular velocity, 5° on attitude) and then predicts 150 steps on its own.
 
@@ -115,7 +153,7 @@ The demo shows one principle only: a model that works in the body's own frame is
 
 ## Limitations
 
-- All data are simulated. Nothing here has been tested on flight or observation data.
+- Apart from the MMS test above, all data are simulated. The MMS test uses NASA's already filtered attitude solution, not raw sensor data.
 - Normalised units. The satellite is deliberately oversized and the magnetic damping deliberately strong so that both effects are visible within 200 steps. Real eddy-current damping acts over days to years.
 - The magnetic dipole axis is fixed in space, and the field acts only as a damping torque.
 - One model size, one training budget, one satellite shape, five seeds, trained on a CPU.
@@ -147,9 +185,43 @@ Interested in the full implementation, a joint evaluation on real data, or a res
 
 Gelernte Vorhersage der gekoppelten Bahn- und Taumelbewegung (6 Freiheitsgrade) eines asymmetrischen starren Satelliten. Verglichen wird ein gewöhnliches neuronales Netz mit Modellen, in die die Geometrie starrer Körper eingebaut ist.
 
-**Stand:** Forschungs-Prototyp auf simulierten Daten. Öffentlich sind Ergebnisse, Diagramme und eine kleine Symmetrie-Demo. Die Implementierung des Benchmarks ist nicht öffentlich.
+**Stand:** Forschungs-Prototyp, überwiegend auf simulierten Daten, mit einem ersten Test auf echten NASA-Lagedaten. Öffentlich sind Ergebnisse, Diagramme und eine kleine Symmetrie-Demo. Die Implementierung des Benchmarks ist nicht öffentlich.
 
-## Neuestes Ergebnis: Kalman-Filter + bekannte Physik + gelerntes Rest-Störmoment
+## Neuestes Ergebnis: Test auf echten NASA-Lagedaten (MMS, 10 Bahnmanöver)
+
+Daten: „Definitive Attitude“ (DEFATT) der vier drallstabilisierten MMS-Satelliten aus dem öffentlichen MMS Science Data Center der NASA, Jahr 2016. Nach jedem Bahnmanöver schwingen die Satelliten stundenlang nach. Jedes Manöver ist ein eigenes Experiment: Die vier Stunden nach der Zündung sind der Test, die übrigen Stunden desselben Satelliten das Training. Alle Verfahren beobachten 20 verrauschte Messungen (0,02° Lage, 0,002 Grad/s Drehrate) und sagen danach 150 Sekunden frei voraus.
+
+| Verfahren | Was es ist |
+|---|---|
+| UKF ideal | Unscented-Kalman-Filter plus Starrkörper-Gleichungen. |
+| UKF + lineares Rest-Modell | Derselbe Filter plus eine feste 3x3-Matrix für die Rest-Änderung der Drehrate, mit kleinsten Quadraten aus den Trainingsstunden. Das ist der einfache klassische Weg, eine unbekannte Störung aus denselben Daten mitzuschätzen. |
+| **Two-in-One** | Startzustand aus dem UKF, je Schritt Starrkörper-Physik plus ein kleines Netz mit begrenzter Korrektur der Drehrate. |
+
+Lagefehler in Grad, Mittel über die 150 vorhergesagten Sekunden, 64 Testabschnitte je Manöver. Kleiner ist besser.
+
+| Über 10 Manöver | UKF ideal | UKF + lineares Rest-Modell | Two-in-One |
+|---|---|---|---|
+| Mittelwert | 0,278 | 0,315 | 0,283 |
+| Median | 0,271 | 0,208 | **0,128** |
+| Spanne | 0,158–0,537 | 0,105–1,406 | 0,080–1,676 |
+| Bestes Verfahren in | 1 von 10 | 0 von 10 | 9 von 10 |
+
+- Two-in-One war in 9 von 10 Manövern das beste Verfahren (Vorzeichentest p = 0,021 gegen beide Gegner), typischerweise 19–59 % besser als das lineare Rest-Modell.
+- In einem Manöver (MMS2, 16.06.2016) ist es klar gescheitert: 1,68° gegen 0,19° beim idealen Filter. Diese Zündung hat die Drehrate um das Neunfache ihrer Streuung in den Trainingsstunden verschoben, und beide aus Daten angepassten Verfahren ziehen die Vorhersage zum alten Wert zurück. Wegen dieses einen Falls hat der ideale Filter den kleinsten Mittelwert.
+- Ein gelerntes Modell ist also im typischen Fall besser und im schlimmsten Fall schlechter. Es sollte nicht ohne eine Prüfung eingesetzt werden, ob sich der Satellit noch so verhält wie in den Trainingsdaten.
+
+Einschränkungen speziell zu diesem Ergebnis:
+
+- Vergleichswert ist die „Definitive Attitude“ der NASA, selbst das Ergebnis eines Kalman-Filters am Boden. Das Messrauschen wurde künstlich hinzugefügt.
+- Je Manöver wurde ein eigenes Restmodell auf Daten desselben Satelliten trainiert.
+- Die Kandidatenliste wurde von 8 auf 13 Manöver erweitert, nachdem im ersten Durchgang nur 5 auswertbar waren (damals p = 0,38). Die Auswahlregel blieb unverändert und der gescheiterte Fall blieb drin, aber eine Erweiterung nach einem Blick auf Zwischenergebnisse schwächt den p-Wert.
+- Die zehn Manöver liegen auf nur sechs Tagen, weil die vier Satelliten oft gemeinsam manövrieren. Sie sind nicht völlig unabhängig.
+- Drei Kandidaten wurden übersprungen, weil sich in den Daten nahe am geplanten Zeitpunkt keine deutliche Zündung zeigte.
+- Nur Lage, eine Rauschstufe, ein Startwert.
+
+Diagramm: `mms_multi_manoever_benchmark.png` (siehe oben). Datenquelle: [MMS Science Data Center](https://lasp.colorado.edu/mms/sdc/public/), NASA Magnetospheric Multiscale Mission.
+
+## Simulations-Ergebnis: Kalman-Filter + bekannte Physik + gelerntes Rest-Störmoment
 
 Der Satellit hat Störungen, für die das klassische Modell keine Formel hat: Treibstoff-Schwappen im Inneren (ein versteckter Zustand, der nie gemessen wird) und eine asymmetrische Wirbelstrom-Bremsung. Alle Verfahren bekommen dasselbe Fenster aus 20 verrauschten Messungen (5 % auf Position, Geschwindigkeit und Drehgeschwindigkeit, 5° auf der Lage) und sagen danach 150 Schritte frei voraus.
 
@@ -250,7 +322,7 @@ Die Demo zeigt nur ein Prinzip: Ein Modell, das im Körper-System rechnet, verh�
 
 ## Einschränkungen
 
-- Alle Daten sind simuliert. Nichts wurde an Flug- oder Beobachtungsdaten getestet.
+- Abgesehen vom MMS-Test oben sind alle Daten simuliert. Der MMS-Test nutzt die bereits gefilterte Lagelösung der NASA, keine Rohsensor-Daten.
 - Normierte Einheiten. Der Satellit ist absichtlich übergroß und die Magnetfeld-Dämpfung absichtlich stark, damit beide Effekte innerhalb von 200 Schritten sichtbar sind. Echte Wirbelstrom-Dämpfung wirkt über Tage bis Jahre.
 - Die Dipol-Achse steht fest im Raum, und das Feld wirkt nur als Bremsmoment.
 - Eine Modellgröße, ein Trainingsumfang, eine Satelliten-Form, fünf Startwerte, trainiert auf einer CPU.
